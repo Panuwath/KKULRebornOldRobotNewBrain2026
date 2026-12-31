@@ -12,6 +12,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/liff/liff-config.js"></script>
   <script src="/liff/liff.js"></script>
+  <script src="/liff/shared/zenbo-version.js"></script>
   <script src="/liff/shared/zenbo-common.js"></script>
   <script src="/liff/shared/zenbo-drive-control.js"></script>
   <script src="/liff/shared/zenbo-connection-status.js"></script>
@@ -114,7 +115,7 @@
             <i class="fa-solid fa-chevron-up text-[9px]" id="icon-toggle-twin"></i>
             <span id="label-toggle-twin">ย่อ 3D</span>
           </button>
-          <span id="zenbo-state" class="text-xs px-2 py-1 rounded-full bg-slate-900 text-slate-400 border border-slate-700">Disconnected</span>
+          <span id="zenbo-state" class="text-xs px-2 py-1 rounded-full bg-slate-900 text-slate-400 border border-slate-700">ชีพจร: OFFLINE</span>
         </div>
       </div>
 
@@ -1142,7 +1143,7 @@
 
     function robotLabel(robot) {
       const ip = robot.client_ip || robot.ip || 'ไม่ทราบ IP';
-      const version = robot.version_name || robot.app || 'Zenbo Client';
+      const version = formatZenboVersion(robot.version_name, 'Zenbo Client');
       return `${robot.robot_slug} · ${ip} · ${version}`;
     }
 
@@ -1174,7 +1175,7 @@
         const isSelected = selectedRobots.includes(robot.robot_slug);
         const slug = escapeHtml(robot.robot_slug);
         const ip = escapeHtml(robot.client_ip || robot.ip || 'ไม่ทราบ IP');
-        const version = escapeHtml(robot.version_name || robot.app || 'Zenbo Client');
+        const version = escapeHtml(formatZenboVersion(robot.version_name, 'Zenbo Client'));
         const ageSec = Number(robot.age_seconds || 0);
         return `
           <label class="block cursor-pointer rounded-xl border p-3 transition select-none ${isSelected ? 'border-emerald-400 bg-emerald-950/70 ring-1 ring-emerald-400/60 shadow-md' : 'border-slate-700 bg-slate-900/80 hover:border-slate-500'}">
@@ -2191,17 +2192,22 @@
       setZenboVolume(Number(control.value) + delta);
     }
 
-    function setZenboState(state, isConnected) {
+    function setZenboState(state, isConnected, pulseText) {
       const el = document.getElementById('zenbo-state');
       const btnText = document.getElementById('btn-connect-text');
+      if (!el) return;
       if (isConnected) {
-        el.className = 'text-xs px-2 py-1 rounded-full bg-green-900/60 text-green-300 border border-green-600/50';
-        el.innerText = 'Connected';
-        btnText.innerText = 'บุ๊คกี้พร้อมครับ';
+        el.className = 'text-xs px-2 py-1 rounded-full bg-emerald-900/60 text-emerald-300 border border-emerald-600/50';
+        el.innerText = pulseText || 'ชีพจร: สด';
+        if (btnText) btnText.innerText = 'บุ๊คกี้พร้อมครับ';
+      } else if (state === 'warning') {
+        el.className = 'text-xs px-2 py-1 rounded-full bg-amber-900/60 text-amber-300 border border-amber-600/50';
+        el.innerText = pulseText || 'ชีพจร: ล่าช้า';
+        if (btnText) btnText.innerText = 'บุ๊คกี้พร้อมครับ';
       } else {
         el.className = 'text-xs px-2 py-1 rounded-full bg-slate-900 text-slate-400 border border-slate-700';
-        el.innerText = 'Disconnected';
-        btnText.innerText = 'บุ๊คกี้พร้อมครับ';
+        el.innerText = pulseText || 'ชีพจร: OFFLINE';
+        if (btnText) btnText.innerText = 'บุ๊คกี้พร้อมครับ';
       }
     }
 
@@ -2665,6 +2671,7 @@
       let shockwaveScale = 1.0;
       let shockwaveOpacity = 0.0;
       let lastHeartbeatTimestamp = 0;
+      let heartbeatIntervalsMs = [];
       let state = 'disconnected'; // 'connected' | 'warning' | 'disconnected'
       let isDragging = false;
       let prevMouseX = 0, prevMouseY = 0;
@@ -2928,6 +2935,31 @@
         }
       }
 
+      function estimateBpm(robot, ageSec, isHealthy) {
+        const receivedAt = Number(robot && robot.heartbeat_received_at_ms);
+        if (Number.isFinite(receivedAt) && receivedAt > 0 && lastHeartbeatTimestamp > 0 && receivedAt !== lastHeartbeatTimestamp) {
+          const delta = receivedAt - lastHeartbeatTimestamp;
+          if (delta >= 500 && delta <= 60000) {
+            heartbeatIntervalsMs.push(delta);
+            if (heartbeatIntervalsMs.length > 8) heartbeatIntervalsMs.shift();
+          }
+        }
+        if (heartbeatIntervalsMs.length >= 1) {
+          const avg = heartbeatIntervalsMs.reduce((sum, value) => sum + value, 0) / heartbeatIntervalsMs.length;
+          return Math.max(1, Math.round(60000 / avg));
+        }
+        // Fallback before we have enough samples: map freshness to a readable pulse.
+        if (isHealthy) return Math.max(1, Math.round(60 / Math.max(ageSec || 5, 1)));
+        return null;
+      }
+
+      function syncHeaderPulse(pulseLabel, connectionState) {
+        if (typeof setZenboState !== 'function') return;
+        if (connectionState === 'connected') setZenboState('connected', true, pulseLabel);
+        else if (connectionState === 'warning') setZenboState('warning', false, pulseLabel);
+        else setZenboState('disconnected', false, pulseLabel);
+      }
+
       function update(robot) {
         const pulseDot = document.getElementById('hb-pulse-dot');
         const bpmEl = document.getElementById('hb-bpm');
@@ -2940,39 +2972,48 @@
 
         if (!robot) {
           updateTheme('disconnected');
+          heartbeatIntervalsMs = [];
           if (bpmEl) { bpmEl.textContent = 'OFFLINE'; bpmEl.className = 'font-bold text-red-400'; }
           if (latencyEl) latencyEl.textContent = '(รอสัญญาณ)';
           if (pulseDot) pulseDot.className = 'inline-block w-2 h-2 rounded-full bg-red-500';
           if (battText) battText.textContent = '--%';
           if (brokerDetailEl) brokerDetailEl.textContent = 'รอการเชื่อมต่อ...';
+          syncHeaderPulse('ชีพจร: OFFLINE', 'disconnected');
           return;
         }
 
         const age = Number(robot.age_seconds || 0);
         const isHealthy = age <= 6;
         const isWarning = age > 6 && age <= 18;
+        const bpm = estimateBpm(robot, age, isHealthy);
+        const bpmText = bpm ? `${bpm} BPM` : '—';
 
         if (isHealthy) {
           updateTheme('connected');
-          if (bpmEl) { bpmEl.textContent = '12 BPM'; bpmEl.className = 'font-bold text-emerald-300'; }
+          if (bpmEl) { bpmEl.textContent = bpmText; bpmEl.className = 'font-bold text-emerald-300'; }
           if (latencyEl) { latencyEl.textContent = `(${age}s ที่แล้ว)`; }
           if (pulseDot) { pulseDot.className = 'inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping'; }
+          syncHeaderPulse(`ชีพจร: ${bpmText}`, 'connected');
         } else if (isWarning) {
           updateTheme('warning');
-          if (bpmEl) { bpmEl.textContent = 'DELAY'; bpmEl.className = 'font-bold text-amber-400'; }
+          if (bpmEl) { bpmEl.textContent = bpmText; bpmEl.className = 'font-bold text-amber-400'; }
           if (latencyEl) { latencyEl.textContent = `(${age}s ล่าช้า)`; }
           if (pulseDot) { pulseDot.className = 'inline-block w-2 h-2 rounded-full bg-amber-400'; }
+          syncHeaderPulse(`ชีพจร: ${bpmText}`, 'warning');
         } else {
           updateTheme('disconnected');
           if (bpmEl) { bpmEl.textContent = 'STALE'; bpmEl.className = 'font-bold text-red-400'; }
           if (latencyEl) { latencyEl.textContent = `(${age}s ขาดช่วง)`; }
           if (pulseDot) { pulseDot.className = 'inline-block w-2 h-2 rounded-full bg-red-500'; }
+          syncHeaderPulse('ชีพจร: STALE', 'disconnected');
         }
 
-        const ts = robot.timestamp_ms || Date.now();
+        const ts = Number(robot.heartbeat_received_at_ms || robot.timestamp_ms || 0) || Date.now();
         if (ts !== lastHeartbeatTimestamp && isHealthy) {
           lastHeartbeatTimestamp = ts;
           triggerPulse();
+        } else if (ts > 0) {
+          lastHeartbeatTimestamp = ts;
         }
 
         // Battery telemetry

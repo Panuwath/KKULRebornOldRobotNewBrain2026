@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <script src="/liff/liff-config.js"></script>
   <script src="/liff/liff.js"></script>
+  <script src="/liff/shared/zenbo-version.js"></script>
   <script src="/liff/shared/zenbo-common.js"></script>
   <style>
     html { background: #020617; }
@@ -160,7 +161,7 @@
         robots.forEach(robot => {
           const option = document.createElement('option');
           option.value = robot.robot_slug;
-          option.textContent = `${robot.robot_slug} · ${robot.client_ip || 'unknown IP'} · ${robot.version_name || 'client'}`;
+          option.textContent = `${robot.robot_slug} · ${robot.client_ip || 'unknown IP'} · ${formatZenboVersion(robot.version_name, 'client')}`;
           select.appendChild(option);
         });
         status('robot-status', robots.length ? 'เลือก Zenbo ที่ต้องการสั่งงาน' : 'ยังไม่พบ Zenbo ออนไลน์', !robots.length);

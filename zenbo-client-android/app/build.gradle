@@ -82,8 +82,8 @@ android {
         applicationId "com.hackathon.zenboclient"
         minSdk 23
         targetSdk 33
-        versionCode 725
-        versionName "1.9.49"
+        versionCode 727
+        versionName "1.9.51"
         buildConfigField "String", "DEVICE_PROVISIONING_TOKEN", buildConfigString(deviceProvisioningToken)
         buildConfigField "String", "MQTT_PROVISIONING_URL", buildConfigString(mqttProvisioningUrl)
         buildConfigField "String", "MQTT_LIBN_PROVISIONING_URL", buildConfigString(mqttLibnProvisioningUrl)
@@ -102,8 +102,9 @@ android {
         buildConfigField "String", "DOMAIN_MQTT_TRANSPORT", buildConfigString(domainMqttTransport)
         buildConfigField "String", "DOMAIN_MQTT_PATH", buildConfigString(domainMqttPath)
         buildConfigField "boolean", "SKIP_MQTT_PROVISIONING", skipMqttProvisioning.toString()
-        // Disable self-update completely as requested by operator
-        buildConfigField "boolean", "SELF_UPDATE_ENABLED", "false"
+        // Semi-automatic update: download + SHA verify, then Android installer UI.
+        // Drive/installLite variants still force this off below.
+        buildConfigField "boolean", "SELF_UPDATE_ENABLED", "true"
         // Zenbo firmware can repeatedly report stale proximity readings while
         // stationary. Keep this field build quiet until the sensor calibration
         // is audited on the physical robot.
@@ -145,8 +146,8 @@ android {
         stable {
             initWith release
             debuggable false
-            minifyEnabled false
-            shrinkResources false
+            minifyEnabled true
+            shrinkResources true
             signingConfig signingConfigs.debug
             versionNameSuffix "-stable"
         }

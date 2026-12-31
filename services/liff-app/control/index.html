@@ -347,13 +347,19 @@
     let robots = [];
     let isScreenLocked = true; // ตรึงหน้าจอเป็นค่าเริ่มต้น
     let currentTab = 'tab-base';
+    let requestedBodySpeedLevel = 1;
 
     function renderLegacySpeedDeck() {
       window.ZenboDriveControl.mount(document.getElementById('control-speed-deck'), {
         mode: 'remote',
         robotSelected: !!selectedRobot,
-        requestedLevel: 1,
-        label: 'ระดับความเร็วรีโมตแบบทิศทาง'
+        requestedLevel: requestedBodySpeedLevel,
+        policyMaxSpeedLevel: 7,
+        label: 'ระดับความเร็วรีโมต L1–L7',
+        onSelect: function(level) {
+          requestedBodySpeedLevel = level;
+          setStatus('ตั้งความเร็วล้อเป็น L' + level);
+        }
       });
     }
 
@@ -773,11 +779,15 @@
 
     async function sendRemote(kind, direction, quiet = false) {
       if (!selectedRobot) { if (!quiet) setStatus('เลือก Zenbo ก่อนควบคุม', true); return false; }
+      const remoteControl = { [kind]: direction };
+      if (kind === 'body' && direction !== 'STOP') {
+        remoteControl.body_speed_level = requestedBodySpeedLevel;
+      }
       const payload = {
         robot_slug: selectedRobot,
         source: 'liff_joystick',
         face: null,
-        remote_control: { [kind]: direction }
+        remote_control: remoteControl
       };
       if (kind === 'body' && direction !== 'STOP' && !bodySafetyUnlocked) {
         payload.safety = manualOperatorSafety();
@@ -789,7 +799,11 @@
         const response = await apiFetch(`${API_BASE}/api/v1/robot/interact`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         const data = await response.json();
         if (!response.ok) throw new Error(data.detail?.message || `HTTP ${response.status}`);
-        if (!quiet) setStatus(direction === 'STOP' ? 'ส่งคำสั่งหยุดแล้ว' : `กำลังสั่ง ${kind === 'body' ? 'ล้อ' : 'ศีรษะ'}: ${direction}`);
+        if (!quiet) {
+          if (direction === 'STOP') setStatus('ส่งคำสั่งหยุดแล้ว');
+          else if (kind === 'body') setStatus(`กำลังสั่งล้อ: ${direction} @ L${requestedBodySpeedLevel}`);
+          else setStatus(`กำลังสั่งศีรษะ: ${direction}`);
+        }
         return true;
       } catch (error) { if (!quiet) setStatus(`ส่งคำสั่งไม่สำเร็จ: ${error.message}`, true); return false; }
     }

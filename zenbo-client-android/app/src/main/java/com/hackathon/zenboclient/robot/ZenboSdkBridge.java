@@ -311,6 +311,50 @@ public class ZenboSdkBridge implements RobotMotionBridge {
         }
     }
 
+    /** Stops in-progress moveBody / remote drive without cancelling all robot commands. */
+    public void stopMoving() {
+        if (mRobotAPI == null) return;
+        try {
+            mRobotAPI.motion.stopMoving();
+        } catch (Exception e) {
+            Log.e(TAG, "stopMoving failed: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Continuous-style teleop with a real SDK speed: issue a bounded cruise
+     * segment via moveBody. Caller must stopMoving() on release / direction change.
+     */
+    public void remoteBodyWithSpeed(String bodyDirection, int speedLevel, float cruiseMeters, float turnDegrees) {
+        if (!isReady()) throw new IllegalStateException("Robot API is not ready");
+        if (speedLevel < 1 || speedLevel > 7) throw new IllegalArgumentException("Invalid body level");
+        if (!Float.isFinite(cruiseMeters) || cruiseMeters <= 0f) {
+            throw new IllegalArgumentException("Invalid cruise distance");
+        }
+        if (!Float.isFinite(turnDegrees) || turnDegrees <= 0f) {
+            throw new IllegalArgumentException("Invalid turn angle");
+        }
+        String dir = bodyDirection == null ? "" : bodyDirection.trim().toUpperCase();
+        MotionControl.SpeedLevel.Body speed = MotionControl.SpeedLevel.Body.getBody(speedLevel);
+        if (speed == null) throw new IllegalArgumentException("Missing body level");
+        switch (dir) {
+            case "FORWARD":
+                mRobotAPI.motion.moveBody(cruiseMeters, 0f, 0f, speed);
+                break;
+            case "BACKWARD":
+                mRobotAPI.motion.moveBody(-cruiseMeters, 0f, 0f, speed);
+                break;
+            case "TURN_LEFT":
+                mRobotAPI.motion.moveBody(0f, 0f, turnDegrees, speed);
+                break;
+            case "TURN_RIGHT":
+                mRobotAPI.motion.moveBody(0f, 0f, -turnDegrees, speed);
+                break;
+            default:
+                throw new IllegalArgumentException("Unsupported body direction: " + dir);
+        }
+    }
+
     public void runBehavior(InteractCommand.BehaviorData behavior) {
         if (mRobotAPI == null || behavior == null || behavior.action == null) return;
         boolean enabled = behavior.enabled == null || behavior.enabled;

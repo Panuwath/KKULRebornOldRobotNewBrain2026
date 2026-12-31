@@ -182,33 +182,45 @@
   </nav>
 
   <script>
-    const API_BASE = window.location.origin;
+    const API_BASE = `${window.location.origin}${window.ZENBO_LIFF_CONFIG?.apiBase || ''}`;
     let selectedRobot = 'booky-1';
     let isStreaming = false;
     let driveInterval = null;
     let currentYaw = 0;
     let currentPitch = 5;
+    let requestedBodySpeedLevel = 1;
+
+    function apiFetch(url, options) {
+      if (typeof ZenboCommon !== 'undefined' && ZenboCommon.api) {
+        return ZenboCommon.api(url, options);
+      }
+      return fetch(url, Object.assign({ credentials: 'same-origin' }, options || {}));
+    }
 
     function renderTeleopSpeedDeck() {
       window.ZenboDriveControl.mount(document.getElementById('teleop-speed-deck'), {
         mode: 'remote',
         robotSelected: !!selectedRobot,
-        requestedLevel: 1,
-        label: 'ระดับความเร็ว Teleop แบบทิศทาง'
+        requestedLevel: requestedBodySpeedLevel,
+        policyMaxSpeedLevel: 7,
+        label: 'ระดับความเร็ว Teleop L1–L7',
+        onSelect: function(level) {
+          requestedBodySpeedLevel = level;
+        }
       });
     }
 
     async function initTeleop() {
       try {
-        const res = await fetch(`${API_BASE}/api/v1/robots`);
-        if (res.ok) {
+        const res = await apiFetch(`${API_BASE}/api/v1/robots`);
+        if (res && res.ok) {
           const data = await res.json();
           const select = document.getElementById('teleop-robot-select');
           select.innerHTML = '';
           (data.robots || []).forEach(r => {
             const opt = document.createElement('option');
             opt.value = r.robot_slug;
-            opt.textContent = `${r.display_name || r.robot_slug} (${r.status})`;
+            opt.textContent = `${r.display_name || r.robot_slug} (${r.status || r.state || 'unknown'})`;
             if (r.robot_slug === selectedRobot) opt.selected = true;
             select.appendChild(opt);
           });
@@ -247,12 +259,16 @@
         
         try {
           // 1. Create session via Core API
-          const res = await fetch(`${API_BASE}/api/v1/robots/${encodeURIComponent(selectedRobot)}/camera/session`, {
+          const res = await apiFetch(`${API_BASE}/api/v1/robots/${encodeURIComponent(selectedRobot)}/camera/session`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ max_fps: 15, max_width: 640, audio_enabled: true })
           });
+          if (!res) throw new Error('redirecting_to_login');
           const sessionData = await res.json();
+          if (!res.ok || !sessionData.session_id) {
+            throw new Error(sessionData.detail || sessionData.message || ('HTTP ' + res.status));
+          }
           activeCameraSessionId = sessionData.session_id;
 
           // 2. Open SSE stream for camera signaling events
@@ -296,7 +312,7 @@
         }
         if (activeCameraSessionId) {
           try {
-            await fetch(`${API_BASE}/api/v1/robots/${encodeURIComponent(selectedRobot)}/camera/session/${activeCameraSessionId}`, {
+            await apiFetch(`${API_BASE}/api/v1/robots/${encodeURIComponent(selectedRobot)}/camera/session/${activeCameraSessionId}`, {
               method: 'DELETE'
             });
           } catch (e) {}
@@ -334,7 +350,7 @@
       document.getElementById('hud-head-pos').textContent = `Y: ${currentYaw}° | P: ${currentPitch > 0 ? '+' : ''}${currentPitch}°`;
 
       try {
-        await fetch(`${API_BASE}/api/v1/robot/interact`, {
+        await apiFetch(`${API_BASE}/api/v1/robot/interact`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -350,7 +366,7 @@
       currentPitch = 5;
       document.getElementById('hud-head-pos').textContent = 'Y: 0° | P: +5°';
       try {
-        await fetch(`${API_BASE}/api/v1/robot/interact`, {
+        await apiFetch(`${API_BASE}/api/v1/robot/interact`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -367,15 +383,18 @@
       document.getElementById('hud-drive-state').textContent = direction;
       document.getElementById('hud-drive-state').className = 'bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-blue-400 border border-blue-500/30';
 
-      const payload = { robot_slug: selectedRobot, remote_control: { body: direction } };
-      fetch(`${API_BASE}/api/v1/robot/interact`, {
+      const payload = {
+        robot_slug: selectedRobot,
+        remote_control: { body: direction, body_speed_level: requestedBodySpeedLevel }
+      };
+      apiFetch(`${API_BASE}/api/v1/robot/interact`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       }).catch(() => {});
 
       driveInterval = setInterval(() => {
-        fetch(`${API_BASE}/api/v1/robot/interact`, {
+        apiFetch(`${API_BASE}/api/v1/robot/interact`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -392,7 +411,7 @@
       document.getElementById('hud-drive-state').textContent = isStreaming ? 'STREAMING' : 'STANDBY';
       document.getElementById('hud-drive-state').className = 'bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-slate-300 border border-slate-700';
 
-      fetch(`${API_BASE}/api/v1/robot/interact`, {
+      apiFetch(`${API_BASE}/api/v1/robot/interact`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ robot_slug: selectedRobot, remote_control: { body: 'STOP' } })
@@ -401,7 +420,7 @@
 
     async function emergencyStop() {
       try {
-        await fetch(`${API_BASE}/api/v1/robots/${encodeURIComponent(selectedRobot)}/stop`, { method: 'POST' });
+        await apiFetch(`${API_BASE}/api/v1/robots/${encodeURIComponent(selectedRobot)}/stop`, { method: 'POST' });
         alert(`🛑 สั่งหยุดฉุกเฉิน ${selectedRobot} เรียบร้อยแล้ว`);
       } catch (e) {}
     }

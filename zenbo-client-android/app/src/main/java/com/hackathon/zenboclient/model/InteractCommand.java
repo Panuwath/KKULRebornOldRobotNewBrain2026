@@ -244,6 +244,13 @@ public class InteractCommand {
         public String body;
         /** Head: UP, DOWN, LEFT, RIGHT, STOP. */
         public String head;
+        /**
+         * Optional L1–L7 for body teleop. When set with a non-STOP body
+         * direction, the APK drives via moveBody(..., speedLevel) instead of
+         * direction-only remoteControlBody (which has no speed API).
+         */
+        @SerializedName("body_speed_level")
+        public Integer bodySpeedLevel;
     }
 
     public static class BehaviorData {

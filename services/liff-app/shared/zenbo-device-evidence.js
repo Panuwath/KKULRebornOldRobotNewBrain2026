@@ -1,7 +1,7 @@
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.ZenboDeviceEvidence = factory();
-})(typeof self !== 'undefined' ? self : this, function() {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./zenbo-version.js'));
+  else root.ZenboDeviceEvidence = factory(root.formatZenboVersion);
+})(typeof self !== 'undefined' ? self : this, function(formatVersion) {
   'use strict';
   function reportedBoolean(value) {
     return value === true ? 'รายงานว่าใช่' : value === false ? 'รายงานว่าไม่ใช่' : 'ยังไม่รายงาน';
@@ -28,8 +28,7 @@
       return {summary: 'รับ heartbeat จาก ' + selected[0] + ' แล้ว แต่รูปแบบ JSON ไม่ถูกต้อง ต้องตรวจหรืออัปเดตแอปบนหุ่น (' + robot.heartbeat_payload_state + ')', rows: []};
     const hash = typeof robot.apk_sha256 === 'string' && /^[a-f0-9]{64}$/i.test(robot.apk_sha256)
       ? robot.apk_sha256 : 'ยังไม่มี SHA256 ที่ถูกต้อง';
-    const version = typeof robot.version_name === 'string' && robot.version_name.trim()
-      ? robot.version_name.slice(0, 80) : 'ยังไม่รายงาน';
+    const version = formatVersion(robot.version_name, 'ยังไม่รายงาน');
     return {
       summary: 'ข้อมูลที่ ' + selected[0] + ' รายงาน · heartbeat อายุ ' + Math.floor(age / 1000) + ' วินาที',
       rows: [

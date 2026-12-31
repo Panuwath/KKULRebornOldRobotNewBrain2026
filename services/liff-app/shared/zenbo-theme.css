@@ -61,7 +61,7 @@
   box-shadow: 0 0 15px var(--zenbo-rose-glow);
 }
 
-/* Honesty Banner Pill */
+/* Pulse status pill on the 3D twin */
 .zenbo-honesty-badge {
   display: inline-flex;
   align-items: center;
@@ -71,10 +71,22 @@
   font-size: 0.65rem;
   font-weight: 600;
   letter-spacing: 0.025em;
+  backdrop-filter: blur(4px);
+}
+.zenbo-honesty-badge.zenbo-pulse-live {
+  background: rgba(16, 185, 129, 0.15);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+.zenbo-honesty-badge.zenbo-pulse-delay {
   background: rgba(245, 158, 11, 0.15);
   color: #fbbf24;
   border: 1px solid rgba(245, 158, 11, 0.35);
-  backdrop-filter: blur(4px);
+}
+.zenbo-honesty-badge.zenbo-pulse-offline {
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.35);
 }
 
 /* Reduced Motion */
