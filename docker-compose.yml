@@ -124,7 +124,7 @@ services:
     environment:
       - CORE_API_URL=http://zenbo-core-api:5005
       - KKU_INTELSPHERE_API_URL=https://gen.ai.kku.ac.th/api/v1/chat/completions
-      - KKU_API_KEY=${kku_intellisphere_api:-${KKU_API_KEY:-}}
+      - KKU_API_KEY=${KKU_API_KEY:-${kku_intellisphere_api:-}}
       - KKU_INTELSPHERE_MODEL=${KKU_INTELSPHERE_MODEL:-gpt-5.6-luna}
     networks:
       - zenbo-network
