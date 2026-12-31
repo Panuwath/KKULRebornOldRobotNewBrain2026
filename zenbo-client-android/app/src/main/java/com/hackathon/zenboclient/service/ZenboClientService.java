@@ -130,6 +130,7 @@ private static final String LIBRARY_RAG_URL = "https://lib.kku.ac.th/rag/";
     private long mRemoteBodyControlActiveUntilMs;
     private String mLastRemoteBodyDirection;
     private String mLastRemoteHeadDirection;
+    private Integer mLastRemoteBodySpeedLevel;
     private final Handler mRemoteControlSafetyHandler = new Handler(Looper.getMainLooper());
     private final Runnable mBodyRemoteStopRunnable = new Runnable() {
         @Override public void run() { sendRemoteBodyStop(); }
@@ -1554,41 +1555,82 @@ void onFailed(String message);
             mActiveMotionScenarioRunId = null;
         }
 
-        boolean bodyChanged = remote.body != null
-                && !remote.body.trim().equalsIgnoreCase(String.valueOf(mLastRemoteBodyDirection));
+        String nextBody = remote.body == null ? null : remote.body.trim().toUpperCase();
+        boolean bodyStop = nextBody != null && "STOP".equals(nextBody);
+        boolean speedDrive = nextBody != null && !bodyStop && remote.bodySpeedLevel != null;
+        int appliedSpeed = 0;
+        if (speedDrive) {
+            appliedSpeed = Math.min(Math.max(1, remote.bodySpeedLevel), Math.min(7, mMaxMotionSpeed));
+        }
+
+        boolean bodyChanged = nextBody != null
+                && !nextBody.equalsIgnoreCase(String.valueOf(mLastRemoteBodyDirection));
         boolean headChanged = remote.head != null
                 && !remote.head.trim().equalsIgnoreCase(String.valueOf(mLastRemoteHeadDirection));
+        boolean speedChanged = speedDrive
+                && (mLastRemoteBodySpeedLevel == null || mLastRemoteBodySpeedLevel != appliedSpeed);
 
-        // Keepalive packets only refresh the deadman.  Re-issuing the same
-        // remoteControlBody direction every 450ms makes Zenbo stutter.
-        if (bodyChanged || headChanged) {
-            InteractCommand.RemoteControlData delta = new InteractCommand.RemoteControlData();
-            if (bodyChanged) delta.body = remote.body;
-            if (headChanged) delta.head = remote.head;
-            mSdkBridge.remoteControl(delta);
-            if (bodyChanged) {
-                mLastRemoteBodyDirection = remote.body.trim().toUpperCase();
-                if ("STOP".equalsIgnoreCase(mLastRemoteBodyDirection)) mLastRemoteBodyDirection = null;
+        // Keepalive packets only refresh the deadman. Re-issuing the same
+        // remoteControlBody direction every 450ms makes Zenbo stutter. Speed
+        // cruise via moveBody also continues until STOP / direction change.
+        if (bodyChanged || headChanged || speedChanged) {
+            if (bodyChanged || speedChanged) {
+                if (bodyStop || (mLastRemoteBodySpeedLevel != null && !speedDrive)) {
+                    mSdkBridge.stopMoving();
+                }
+                if (speedDrive) {
+                    if (mLastRemoteBodyDirection != null && (bodyChanged || speedChanged)) {
+                        mSdkBridge.stopMoving();
+                    }
+                    float cruise = Math.min(Math.max(0.35f, mMaxMotionDistanceM), 2.5f);
+                    float turn = 90f;
+                    try {
+                        mSdkBridge.remoteBodyWithSpeed(nextBody, appliedSpeed, cruise, turn);
+                        mLastRemoteBodySpeedLevel = appliedSpeed;
+                    } catch (Exception e) {
+                        Log.e(TAG, "remoteBodyWithSpeed failed: " + e.getMessage(), e);
+                        publishStatus("remote", "{\"state\":\"SPEED_DRIVE_ERROR\",\"message\":\""
+                                + escapeJson(e.getMessage()) + "\"}");
+                        return;
+                    }
+                } else if (nextBody != null) {
+                    InteractCommand.RemoteControlData bodyDelta = new InteractCommand.RemoteControlData();
+                    bodyDelta.body = remote.body;
+                    mSdkBridge.remoteControl(bodyDelta);
+                    mLastRemoteBodySpeedLevel = null;
+                }
+                if (nextBody != null) {
+                    mLastRemoteBodyDirection = bodyStop ? null : nextBody;
+                }
             }
             if (headChanged) {
+                InteractCommand.RemoteControlData headDelta = new InteractCommand.RemoteControlData();
+                headDelta.head = remote.head;
+                mSdkBridge.remoteControl(headDelta);
                 mLastRemoteHeadDirection = remote.head.trim().toUpperCase();
                 if ("STOP".equalsIgnoreCase(mLastRemoteHeadDirection)) mLastRemoteHeadDirection = null;
             }
             publishStatus("remote", "{\"state\":\"APPLIED\""
-                    + (delta.body != null ? ",\"body\":\"" + escapeJson(delta.body) + "\"" : "")
-                    + (delta.head != null ? ",\"head\":\"" + escapeJson(delta.head) + "\"" : "")
+                    + (nextBody != null && (bodyChanged || speedChanged)
+                        ? ",\"body\":\"" + escapeJson(nextBody) + "\"" : "")
+                    + (speedDrive && (bodyChanged || speedChanged)
+                        ? ",\"body_speed_level\":" + appliedSpeed : "")
+                    + (headChanged ? ",\"head\":\"" + escapeJson(remote.head) + "\"" : "")
                     + "}");
         } else {
-            publishStatus("remote", "{\"state\":\"KEEPALIVE\"}");
+            publishStatus("remote", "{\"state\":\"KEEPALIVE\""
+                    + (speedDrive ? ",\"body_speed_level\":" + appliedSpeed : "")
+                    + "}");
         }
 
         if (remote.body != null) {
             mRemoteControlSafetyHandler.removeCallbacks(mBodyRemoteStopRunnable);
-            if (!"STOP".equalsIgnoreCase(remote.body.trim())) {
+            if (!bodyStop) {
                 mRemoteBodyControlActiveUntilMs = System.currentTimeMillis() + REMOTE_CONTROL_DEADMAN_MS;
                 mRemoteControlSafetyHandler.postDelayed(mBodyRemoteStopRunnable, REMOTE_CONTROL_DEADMAN_MS);
             } else {
                 mRemoteBodyControlActiveUntilMs = 0L;
+                mLastRemoteBodySpeedLevel = null;
             }
         }
         if (remote.head != null) {
@@ -1602,8 +1644,12 @@ void onFailed(String message);
     private void sendRemoteBodyStop() {
         InteractCommand.RemoteControlData stop = new InteractCommand.RemoteControlData();
         stop.body = "STOP";
-        if (mSdkBridge != null) mSdkBridge.remoteControl(stop);
+        if (mSdkBridge != null) {
+            mSdkBridge.stopMoving();
+            mSdkBridge.remoteControl(stop);
+        }
         mLastRemoteBodyDirection = null;
+        mLastRemoteBodySpeedLevel = null;
         mRemoteBodyControlActiveUntilMs = 0L;
         publishStatus("remote", "{\"body\":\"STOP\",\"reason\":\"deadman_timeout\"}");
     }

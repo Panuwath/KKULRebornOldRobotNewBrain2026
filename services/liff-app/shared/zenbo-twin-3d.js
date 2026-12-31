@@ -232,7 +232,7 @@
     pill.style.transform = 'translateX(-50%)';
     pill.style.display = 'none';
     pill.style.pointerEvents = 'none';
-    pill.innerHTML = '<i class="fa-solid fa-circle-info"></i><span>คำสั่งล่าสุด — ยังไม่ยืนยันท่าจริง</span>';
+    pill.innerHTML = '<i class="fa-solid fa-heart-pulse"></i><span>ชีพจร: รอสัญญาณ</span>';
     this.container.appendChild(pill);
     this.honestyPill = pill;
   };
@@ -278,6 +278,7 @@
   ZenboTwin.prototype.update = function(robot) {
     this.currentRobot = robot;
     this.updateGuards();
+    this.updatePulsePill(robot);
     if (!robot || this.isDisposed) return;
 
     // Battery / Energy Ring
@@ -297,6 +298,31 @@
     }
   };
 
+  ZenboTwin.prototype.updatePulsePill = function(robot) {
+    if (!this.honestyPill) return;
+    var span = this.honestyPill.querySelector('span');
+    if (!robot) {
+      this.honestyPill.style.display = 'inline-flex';
+      this.honestyPill.className = 'zenbo-honesty-badge zenbo-pulse-offline';
+      if (span) span.textContent = 'ชีพจร: OFFLINE';
+      return;
+    }
+    var age = Number(robot.age_seconds || 0);
+    var bpmEl = document.getElementById('hb-bpm');
+    var bpmText = bpmEl && bpmEl.textContent ? bpmEl.textContent : null;
+    this.honestyPill.style.display = 'inline-flex';
+    if (age <= 6) {
+      this.honestyPill.className = 'zenbo-honesty-badge zenbo-pulse-live';
+      if (span) span.textContent = 'ชีพจร: ' + (bpmText && bpmText !== 'OFFLINE' ? bpmText : 'สด');
+    } else if (age <= 18) {
+      this.honestyPill.className = 'zenbo-honesty-badge zenbo-pulse-delay';
+      if (span) span.textContent = 'ชีพจร: ' + (bpmText || 'ล่าช้า') + ' · ' + age + 's';
+    } else {
+      this.honestyPill.className = 'zenbo-honesty-badge zenbo-pulse-offline';
+      if (span) span.textContent = 'ชีพจร: STALE · ' + age + 's';
+    }
+  };
+
   ZenboTwin.prototype.updateGuards = function() {
     var report = window.ZenboDeviceEvidence ? window.ZenboDeviceEvidence.guards(this.currentRobot) : {};
     if (this.shieldMeshes.length >= 3) {
@@ -308,10 +334,7 @@
 
   ZenboTwin.prototype.setCommanded = function(c) {
     this.commanded = c || null;
-    if (this.honestyPill) {
-      this.honestyPill.style.display = this.commanded ? 'inline-flex' : 'none';
-    }
-
+    // Pulse pill stays owned by updatePulsePill(); command preview still drives face/head/lights.
     if (c) {
       if (c.face && window.ZenboFaceTexture && this.faceCanvas) {
         window.ZenboFaceTexture.draw(this.faceCanvas, c.face);

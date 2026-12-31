@@ -12,6 +12,7 @@
   <script src="/liff/liff-config.js"></script>
   <script src="/liff/liff.js"></script>
   <script src="/liff/shared/zenbo-common.js"></script>
+  <script src="/liff/shared/zenbo-version.js"></script>
   <style>
     html { background: #020617; }
     body { font-family: 'Prompt', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
@@ -211,7 +212,7 @@
           row.appendChild(trace);
           const artifact = document.createElement('p');
           artifact.className = 'mt-1 break-all text-[11px] text-slate-400';
-          artifact.textContent = `APK: ${ack.apk_version || item.payload.apk_version || '—'} · SHA256: ${ack.apk_sha256 || item.payload.apk_sha256 || '—'}`;
+          artifact.textContent = `APK: ${formatZenboVersion(ack.apk_version || item.payload.apk_version)} · SHA256: ${ack.apk_sha256 || item.payload.apk_sha256 || '—'}`;
           row.appendChild(artifact);
         }
         addCommandTrace(row, item.robot_slug,

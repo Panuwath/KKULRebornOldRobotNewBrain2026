@@ -48,8 +48,21 @@ assert.equal(drive.selectLevel(defaultModel, 7, () => { selections += 1; }), fal
 assert.equal(selections, 1);
 
 const remoteModel = drive.createModel({ mode: 'remote', robotSelected: true });
-assert.equal(remoteModel.levels.every(level => level.disabled), true);
-assert.equal(remoteModel.state.reason, 'SDK_DIRECTION_ONLY');
+assert.equal(remoteModel.state.enabled, true);
+assert.equal(remoteModel.state.cap, 7);
+assert.equal(remoteModel.levels.every(level => !level.disabled), true);
+assert.equal(remoteModel.state.reason, null);
+
+const remoteNoRobot = drive.createModel({ mode: 'remote', robotSelected: false });
+assert.equal(remoteNoRobot.state.reason, 'NO_ROBOT');
+assert.equal(remoteNoRobot.levels.every(level => level.disabled), true);
+
+const remoteCapped = drive.createModel({
+  mode: 'remote', robotSelected: true, policyMaxSpeedLevel: 3, requestedLevel: 2
+});
+assert.equal(remoteCapped.state.cap, 3);
+assert.equal(remoteCapped.levels[2].disabled, false);
+assert.equal(remoteCapped.levels[3].disabled, true);
 
 const noRobot = drive.createModel({ mode: 'relative', robotSelected: false });
 assert.equal(noRobot.state.reason, 'NO_ROBOT');
@@ -140,5 +153,5 @@ for (const [change, reason] of [
   [{thetaDegrees: 361}, 'INVALID_MOTION'],
 ]) assert.throws(() => drive.prepareRelativeSubmission({...submissionOptions,...change}), new RegExp(reason));
 
-assert.equal(drive.deriveState({mode: 'remote', featureEnabled: false}).reason, 'SDK_DIRECTION_ONLY');
+assert.equal(drive.deriveState({mode: 'remote', robotSelected: true}).enabled, true);
 assert.equal(drive.deriveState({featureEnabled: true, policyFresh: false}).reason, 'STALE_CORE_POLICY');

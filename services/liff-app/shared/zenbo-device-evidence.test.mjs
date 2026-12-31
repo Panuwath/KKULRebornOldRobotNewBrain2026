@@ -16,6 +16,8 @@ const full = {...minimal, version_name:'1.9.48', apk_sha256:hash,
   safety_monitor_active:true, safety_monitor:{required_sensor_coverage:false},
   safety_guard:{collision_guard_enabled:true, fall_guard_enabled:false},
   motion:{body_relative:{watchdog_hard_upper_bound:false}}};
+assert.equal(view(full).rows[0][1], 'v.1.9.48');
+assert.equal(view({...full, version_name:'1.9.48-stable'}).rows[0][1], 'v.1.9.48 (stable)');
 assert.equal(view(full).rows[1][1], hash);
 assert.equal(view({...full, apk_sha256:'invalid'}).rows[1][1], 'ยังไม่มี SHA256 ที่ถูกต้อง');
 assert.deepEqual(view(full).rows.slice(3).map(row=>row[1]),

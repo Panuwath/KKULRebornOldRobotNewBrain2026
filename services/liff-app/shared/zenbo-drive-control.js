@@ -24,7 +24,14 @@
     var capability = options.capability;
     var nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
     var staleAfterMs = Number.isFinite(options.staleAfterMs) ? options.staleAfterMs : 10000;
-    if (mode === 'remote') return { enabled: false, reason: 'SDK_DIRECTION_ONLY', cap: 0 };
+    // Remote joystick uses moveBody(speedLevel) on the APK — selection is real,
+    // capped by operator/policy max (default L7 when the page does not pass one).
+    if (mode === 'remote') {
+      if (!options.robotSelected) return { enabled: false, reason: 'NO_ROBOT', cap: 0 };
+      var remoteCap = Number(options.policyMaxSpeedLevel);
+      if (!Number.isInteger(remoteCap) || remoteCap < 1 || remoteCap > 7) remoteCap = 7;
+      return { enabled: true, reason: null, cap: remoteCap };
+    }
     if (options.featureEnabled === false) return { enabled: false, reason: 'RELATIVE_MOTION_DISABLED', cap: 0 };
     if (options.policyFresh === false) return { enabled: false, reason: 'STALE_CORE_POLICY', cap: 0 };
     if (!options.robotSelected) return { enabled: false, reason: 'NO_ROBOT', cap: 0 };
@@ -194,8 +201,11 @@
     status.className = 'mt-2 text-[11px] leading-relaxed text-slate-400';
     status.setAttribute('aria-live', 'polite');
     status.textContent = model.state.enabled
-      ? 'เลือก L' + model.requestedLevel + ' · Policy cap L' + model.state.cap
-        + (model.appliedLevel ? ' · APK รับ L' + model.appliedLevel : ' · ยังไม่ได้ส่งคำสั่ง')
+      ? (options.mode === 'remote'
+        ? 'เลือก L' + model.requestedLevel + ' · เพดาน L' + model.state.cap
+          + ' · รีโมตส่งความเร็วจริงไปหุ่น'
+        : 'เลือก L' + model.requestedLevel + ' · Policy cap L' + model.state.cap
+          + (model.appliedLevel ? ' · APK รับ L' + model.appliedLevel : ' · ยังไม่ได้ส่งคำสั่ง'))
       : reasonText(model.state.reason);
     element.appendChild(group);
     element.appendChild(status);
