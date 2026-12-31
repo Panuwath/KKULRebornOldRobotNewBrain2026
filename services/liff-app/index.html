@@ -12,6 +12,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/liff/liff-config.js"></script>
   <script src="/liff/liff.js"></script>
+  <script src="/liff/shared/zenbo-version.js"></script>
   <script src="/liff/shared/zenbo-common.js"></script>
   <script src="/liff/shared/zenbo-drive-control.js"></script>
   <script src="/liff/shared/zenbo-connection-status.js"></script>
@@ -1142,7 +1143,7 @@
 
     function robotLabel(robot) {
       const ip = robot.client_ip || robot.ip || 'ไม่ทราบ IP';
-      const version = robot.version_name || robot.app || 'Zenbo Client';
+      const version = formatZenboVersion(robot.version_name, 'Zenbo Client');
       return `${robot.robot_slug} · ${ip} · ${version}`;
     }
 
@@ -1174,7 +1175,7 @@
         const isSelected = selectedRobots.includes(robot.robot_slug);
         const slug = escapeHtml(robot.robot_slug);
         const ip = escapeHtml(robot.client_ip || robot.ip || 'ไม่ทราบ IP');
-        const version = escapeHtml(robot.version_name || robot.app || 'Zenbo Client');
+        const version = escapeHtml(formatZenboVersion(robot.version_name, 'Zenbo Client'));
         const ageSec = Number(robot.age_seconds || 0);
         return `
           <label class="block cursor-pointer rounded-xl border p-3 transition select-none ${isSelected ? 'border-emerald-400 bg-emerald-950/70 ring-1 ring-emerald-400/60 shadow-md' : 'border-slate-700 bg-slate-900/80 hover:border-slate-500'}">
