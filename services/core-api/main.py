@@ -4538,10 +4538,10 @@ class CameraSignalRequest(BaseModel):
 
 
 class RobotUpdateRequest(BaseModel):
-    version_name: Optional[str] = "1.9.48-stable"
-    version_code: Optional[int] = 724
-    url: Optional[str] = "https://lib.kku.ac.th/liff/download/zenbo.apk"
-    sha256: Optional[str] = "c0ba21addb17abe6fb6664fd9fbcd816fb97e3ef68c9ebcf3690f68439b14e1e"
+    version_name: Optional[str] = "1.9.51-stable"
+    version_code: Optional[int] = 727
+    url: Optional[str] = "https://lib.kku.ac.th/liff/download/zenbo-1.9.51-stable.apk"
+    sha256: Optional[str] = "8e980144233c52fd9722de7023a96608ec93c0f9ae23f45b0e7fa0251e57c8f4"
 
 
 @app.post("/api/v1/robots/{robot_slug}/camera/session")
@@ -4630,19 +4630,19 @@ async def stop_camera_session(robot_slug: str, session_id: str):
 
 
 @app.post("/api/v1/robots/{robot_slug}/update")
-async def trigger_robot_update(robot_slug: str, req: Optional[RobotUpdateRequest] = None):
+async def trigger_robot_update(
+    robot_slug: str,
+    req: Optional[RobotUpdateRequest] = None,
+    actor: Optional[dict] = Depends(require_role("admin", "operator")),
+):
+    require_motion_actor(actor)
     with robot_registry_lock:
         robot = robot_registry.get(robot_slug)
     if not robot or time.time() - robot.get("last_seen", 0) > 90:
         raise HTTPException(status_code=404, detail=f"Zenbo client '{robot_slug}' is offline")
 
-    update_data = {
-        "action": "update",
-        "version_name": req.version_name if req else "1.9.48-stable",
-        "version_code": req.version_code if req else 724,
-        "url": req.url if req else "https://lib.kku.ac.th/liff/download/zenbo.apk",
-        "sha256": req.sha256 if req else "c0ba21addb17abe6fb6664fd9fbcd816fb97e3ef68c9ebcf3690f68439b14e1e"
-    }
+    update_request = req if req is not None else RobotUpdateRequest()
+    update_data = {"action": "update", **update_request.model_dump()}
     mqtt_client.publish(f"zenbo/{robot_slug}/cmd/update", json.dumps(update_data), qos=1)
     return {"status": "update_dispatched", "robot_slug": robot_slug, "update": update_data}
 
