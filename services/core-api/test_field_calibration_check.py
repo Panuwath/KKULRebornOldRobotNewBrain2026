@@ -8,7 +8,7 @@ from field_calibration_check import CalibrationStatus, check
 def _robot(**overrides):
     base = {
         "robot_slug": "booky-cal",
-        "version_name": "1.9.48",
+        "version_name": "1.9.50",
         "last_seen": time.time(),
         "robot_api_ready": True,
         "apk_sha256": "a1b2c3",
